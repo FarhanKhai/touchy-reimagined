@@ -1,0 +1,13 @@
+{
+  "name": "touchy-reimagined",
+  "version": "0.1.0",
+  "description": "Tower Must Die — A Nitrome Must Die inspired web arcade game with Nitrome Touchy reimagined phone controller & PS-emulator-style live screen view",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/server.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

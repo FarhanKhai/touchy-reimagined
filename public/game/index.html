@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOWER MUST DIE — Touchy Reimagined</title>
+  <link rel="stylesheet" href="/game/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge-live">TOUCHY REIMAGINED</span>
+      <h1>TOWER MUST DIE</h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-coop" class="btn btn-secondary" title="Toggle local Player 2">2P Co-op: OFF</button>
+      <button id="btn-mute" class="btn btn-secondary" title="Toggle retro SFX">SFX: ON</button>
+      <button id="btn-pause" class="btn btn-secondary">Pause</button>
+      <button id="btn-fullscreen" class="btn btn-primary">Fullscreen</button>
+    </div>
+  </header>
+
+  <main class="stage-layout">
+    <section class="cabinet">
+      <div class="screen-bezel">
+        <canvas id="game-canvas" width="480" height="270"></canvas>
+      </div>
+      <div class="controls-strip">
+        <span><strong>P1 Keys:</strong> WASD / Arrows · Space Jump · J / Z Shoot · Shift Dash</span>
+        <span><strong>P2 Keys (2P ON):</strong> Arrows · Numpad/M Shoot · N Dash</span>
+      </div>
+    </section>
+
+    <aside class="touchy-dock">
+      <div class="dock-card">
+        <div class="dock-header">
+          <span class="dot" id="ws-dot"></span>
+          <h2>PAIR PHONE CONTROLLER</h2>
+        </div>
+        <p class="dock-sub">
+          Scan with your phone camera (same Wi-Fi) to launch the <strong>PS-Emulator Screen + Touchy Pad</strong> app.
+        </p>
+
+        <div class="qr-frame">
+          <canvas id="qr-canvas" width="196" height="196"></canvas>
+        </div>
+
+        <div class="room-code-box">
+          <span class="label">ROOM CODE</span>
+          <strong id="room-code">----</strong>
+        </div>
+
+        <div class="url-row">
+          <input id="controller-url" type="text" readonly value="Connecting..." />
+          <button id="btn-copy" class="btn btn-small">Copy</button>
+        </div>
+
+        <p id="net-hint" class="net-hint hidden"></p>
+
+        <a id="open-local-pad" class="btn btn-accent full-width" href="/controller/" target="_blank" rel="noopener">
+          Test Phone Controller in New Tab
+        </a>
+      </div>
+
+      <div class="dock-card">
+        <h3>CONNECTED CONTROLLERS</h3>
+        <div id="slot-list" class="slot-list">
+          <div class="slot-card empty" id="slot-1">
+            <span class="slot-pill p1">P1</span>
+            <div class="slot-info">
+              <strong>Keyboard Ready</strong>
+              <small>Pair Phone #1 to control P1</small>
+            </div>
+          </div>
+          <div class="slot-card empty" id="slot-2">
+            <span class="slot-pill p2">P2</span>
+            <div class="slot-info">
+              <strong>Open Co-op Slot</strong>
+              <small>Pair Phone #2 for 2P Co-op!</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-card tip-card">
+        <h3>SCREEN VIEW MODES ON PHONE</h3>
+        <ul>
+          <li><strong>MIRROR</strong> — Crisp pixel mirror (~30 KB/s, zero lag on Wi-Fi)</li>
+          <li><strong>STREAM</strong> — True WebRTC video (<code>captureStream</code>)</li>
+          <li><strong>PAD</strong> — Classic Nitrome Touchy tactile gamepad</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="/game/host.js"></script>
+</body>
+</html>

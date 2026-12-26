@@ -1,0 +1,60 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+.pnpm-store/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build & Cache
+dist/
+build/
+out/
+.cache/
+.vite/
+.parcel-cache/
+*.tsbuildinfo
+*.tgz
+
+# Test & Coverage
+coverage/
+.nyc_output/
+
+# Environment & Local HTTPS Certificates
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Mobile / Native App Artifacts (if wrapped later with Capacitor / Android / iOS)
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.jks
+local.properties
+.gradle/
+DerivedData/
+Pods/
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.sublime-workspace
+tmp/
+temp/

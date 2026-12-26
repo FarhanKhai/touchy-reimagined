@@ -1,0 +1,19 @@
+{
+  "name": "Touchy Reimagined Controller",
+  "short_name": "Touchy Pad",
+  "description": "PS-emulator screen mirror + Nitrome Touchy reimagined controller for Tower Must Die",
+  "start_url": "/controller/",
+  "scope": "/controller/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050811",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "/controller/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

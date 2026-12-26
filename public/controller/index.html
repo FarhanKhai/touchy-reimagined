@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050811" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/controller/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/controller/icon.svg" />
+  <title>Touchy Pad — Controller &amp; Live Screen</title>
+  <link rel="stylesheet" href="/controller/styles.css" />
+</head>
+<body>
+  <!-- PAIRING LOBBY -->
+  <main id="lobby-view" class="lobby-view">
+    <div class="lobby-card">
+      <div class="lobby-badge">TOUCHY REIMAGINED</div>
+      <h1>PHONE CONTROLLER</h1>
+      <p class="lobby-desc">
+        Pair with <strong>Tower Must Die</strong> on your PC browser. Play with a live PS-emulator-style screen or classic Touchy gamepad.
+      </p>
+
+      <form id="join-form" class="join-form">
+        <label for="room-input">4-LETTER ROOM CODE</label>
+        <input
+          id="room-input"
+          type="text"
+          maxlength="4"
+          autocomplete="off"
+          autocapitalize="characters"
+          placeholder="ABCD"
+          required
+        />
+
+        <label for="name-input">CONTROLLER NAME</label>
+        <input
+          id="name-input"
+          type="text"
+          maxlength="20"
+          placeholder="My Phone Pad"
+          value="Touchy Phone"
+        />
+
+        <button type="submit" id="btn-connect" class="btn-connect">CONNECT &amp; PLAY</button>
+      </form>
+
+      <div id="join-status" class="join-status"></div>
+
+      <div class="lobby-tips">
+        <span>Tip: Add this page to your phone's <strong>Home Screen</strong> to install it as a fullscreen handheld app!</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- LIVE PS-EMULATOR CONTROLLER DECK -->
+  <section id="deck-view" class="deck-view hidden" data-mode="mirror">
+    <!-- Background Viewport: Mirror Canvas, WebRTC Video, or Classic Touchy Dashboard -->
+    <div class="screen-stage">
+      <canvas id="mirror-canvas" width="480" height="270"></canvas>
+      <video id="rtc-video" autoplay playsinline muted class="hidden"></video>
+
+      <!-- Classic Touchy Pad HUD (shown in PAD mode) -->
+      <div id="classic-hud" class="classic-hud hidden">
+        <div class="classic-banner">
+          <span id="hud-floor">FLOOR 01</span>
+          <span id="hud-score">SCORE 000000</span>
+        </div>
+        <div class="classic-stats">
+          <div class="stat-box">
+            <span class="stat-label">HEALTH</span>
+            <div id="hud-hearts" class="hearts-row"></div>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">WEAPON</span>
+            <strong id="hud-weapon">BLASTER ∞</strong>
+          </div>
+        </div>
+        <div id="hud-boss-wrap" class="boss-wrap hidden">
+          <span id="hud-boss-name">BOSS</span>
+          <div class="boss-bar"><div id="hud-boss-fill"></div></div>
+        </div>
+        <p class="classic-hint">TOUCHY CLASSIC MODE · ZERO VIDEO LOAD · LOOK AT TV/PC</p>
+      </div>
+    </div>
+
+    <!-- Top Translucent Control Bar -->
+    <header class="deck-bar">
+      <div class="bar-group">
+        <button id="btn-slot" class="pill pill-p1" title="Switch Player 1 / Player 2">P1</button>
+        <span id="deck-room" class="pill pill-dark">----</span>
+        <span id="deck-ping" class="pill pill-dark">--ms</span>
+      </div>
+
+      <div class="bar-group mode-tabs" role="tablist" aria-label="Display mode">
+        <button class="mode-tab active" data-mode="mirror" title="Lightweight pixel-art mirror (~30 KB/s)">MIRROR</button>
+        <button class="mode-tab" data-mode="stream" title="Live WebRTC video stream from PC canvas">STREAM</button>
+        <button class="mode-tab" data-mode="pad" title="Classic Nitrome Touchy gamepad only">PAD</button>
+      </div>
+
+      <div class="bar-group">
+        <button id="btn-opacity" class="pill pill-dark" title="Adjust button transparency">ALPHA</button>
+        <button id="btn-deck-fs" class="pill pill-dark" title="Fullscreen">FS</button>
+        <button id="btn-disconnect" class="pill pill-danger" title="Disconnect">EXIT</button>
+      </div>
+    </header>
+
+    <!-- Status Toast (e.g., WebRTC connecting / fallback) -->
+    <div id="deck-toast" class="deck-toast hidden"></div>
+
+    <!-- Translucent PS-Emulator-Style Touch Controls Layer -->
+    <div id="controls-layer" class="controls-layer">
+      <!-- Left: Multi-Touch Smooth Sliding D-Pad -->
+      <div class="zone-left">
+        <div id="dpad" class="dpad" aria-label="Directional Pad">
+          <div class="dpad-cross-v"></div>
+          <div class="dpad-cross-h"></div>
+          <div class="dpad-arrow up" data-dir="up">▲</div>
+          <div class="dpad-arrow down" data-dir="down">▼</div>
+          <div class="dpad-arrow left" data-dir="left">◀</div>
+          <div class="dpad-arrow right" data-dir="right">▶</div>
+          <div class="dpad-center" id="dpad-thumb"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Center: START / PAUSE mini pill -->
+      <div class="zone-center">
+        <button class="mini-btn" data-action="start">START / PAUSE</button>
+      </div>
+
+      <!-- Right: PlayStation-inspired Diamond Action Buttons -->
+      <div class="zone-right">
+        <div class="ps-diamond">
+          <button class="ps-btn btn-tri" data-action="start" aria-label="Start or Pause">
+            <span class="sym">△</span>
+            <span class="sub">PAUSE</span>
+          </button>
+          <button class="ps-btn btn-sqr" data-action="shoot" aria-label="Shoot">
+            <span class="sym">□</span>
+            <span class="sub">SHOOT</span>
+          </button>
+          <button class="ps-btn btn-cir" data-action="dash" aria-label="Dash">
+            <span class="sym">○</span>
+            <span class="sub">DASH</span>
+          </button>
+          <button class="ps-btn btn-crs" data-action="jump" aria-label="Jump">
+            <span class="sym">✕</span>
+            <span class="sub">JUMP</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="/controller/controller.js"></script>
+</body>
+</html>
