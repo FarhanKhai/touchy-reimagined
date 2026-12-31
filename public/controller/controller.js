@@ -679,7 +679,8 @@ btnScanQr?.addEventListener('click', async () => {
       if (raw) {
         const parsed = new URL(raw);
         const rCode = parsed.searchParams.get('room');
-        const rRelay = parsed.searchParams.get('relay') || '';
+        const derivedRelay = `${parsed.protocol === 'https:' ? 'wss:' : 'ws:'}//${parsed.host}/ws`;
+        const rRelay = parsed.searchParams.get('relay') || derivedRelay;
         const rGame = parsed.searchParams.get('game') || '';
         if (rGame) loadGamePrefs(rGame);
         if (rRelay && relayInput) relayInput.value = rRelay;

@@ -109,9 +109,16 @@ export class TouchyHostSDK {
   buildPairingUrl(controllerBaseUrl, relayWsUrl) {
     const u = new URL(controllerBaseUrl);
     u.searchParams.set('room', this.roomCode || '');
-    u.searchParams.set('game', this.gameId);
     if (relayWsUrl) {
-      u.searchParams.set('relay', relayWsUrl);
+      try {
+        const r = new URL(relayWsUrl);
+        // Only include &relay= if the relay server is on a different host than the controller URL
+        if (r.host !== u.host) {
+          u.searchParams.set('relay', relayWsUrl);
+        }
+      } catch {
+        u.searchParams.set('relay', relayWsUrl);
+      }
     }
     return u.toString();
   }
