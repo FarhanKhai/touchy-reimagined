@@ -1,0 +1,59 @@
+name: Build Touchy Pad Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'public/controller/**'
+      - 'public/shared/**'
+      - 'touchy-app/**'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up JDK 21 (for Capacitor 6 / Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Touchy App dependencies & sync web bundle
+        working-directory: touchy-app
+        run: |
+          npm install
+          npm run sync-web
+
+      - name: Generate & configure Android fullscreen project
+        working-directory: touchy-app
+        run: |
+          npx cap add android
+          node scripts/configure-android.mjs
+          npx cap sync android
+
+      - name: Build Debug APK with Gradle
+        working-directory: touchy-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK for easy download
+        run: |
+          cp touchy-app/android/app/build/outputs/apk/debug/app-debug.apk TouchyPad-debug.apk
+
+      - name: Upload TouchyPad-debug.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TouchyPad-Android-APK
+          path: TouchyPad-debug.apk
+          retention-days: 30

@@ -1,0 +1,21 @@
+{
+  "name": "touchy-controller-app",
+  "version": "0.2.0",
+  "description": "Standalone installable Android APK (Capacitor) for Touchy Reimagined — true fullscreen, landscape-locked, built-in QR scanner, works with any hosted web game.",
+  "private": true,
+  "scripts": {
+    "sync-web": "node -e \"const fs=require('fs'); fs.rmSync('www',{recursive:true,force:true}); fs.mkdirSync('www/controller',{recursive:true}); fs.mkdirSync('www/shared',{recursive:true}); fs.cpSync('../public/controller','www/controller',{recursive:true}); fs.cpSync('../public/shared','www/shared',{recursive:true}); fs.copyFileSync('www/controller/index.html','www/index.html'); console.log('Synced Touchy web assets into touchy-app/www');\"",
+    "cap:add:android": "npx cap add android",
+    "cap:sync": "npm run sync-web && npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/status-bar": "^6.0.0",
+    "@capacitor-mlkit/barcode-scanning": "^6.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}

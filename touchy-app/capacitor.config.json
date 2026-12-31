@@ -1,0 +1,15 @@
+{
+  "appId": "com.touchyreimagined.controller",
+  "appName": "Touchy Pad",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#050811"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DARK"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# One-click FREE deployment on Render.com for the Touchy Relay Server + iPhone Web Controller!
+services:
+  - type: web
+    name: touchy-reimagined-relay
+    runtime: node
+    plan: free
+    buildCommand: "echo 'Zero dependencies to install!'"
+    startCommand: "npm start"
+    envVars:
+      - key: NODE_ENV
+        value: production

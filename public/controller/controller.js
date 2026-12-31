@@ -14,9 +14,13 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 const lobbyView = document.getElementById('lobby-view');
 const deckView = document.getElementById('deck-view');
 const joinForm = document.getElementById('join-form');
+const relayInput = document.getElementById('relay-input');
+const btnScanQr = document.getElementById('btn-scan-qr');
 const roomInput = document.getElementById('room-input');
 const nameInput = document.getElementById('name-input');
 const joinStatus = document.getElementById('join-status');
+const labelA = document.getElementById('label-a');
+const labelB = document.getElementById('label-b');
 
 const mirrorCanvas = document.getElementById('mirror-canvas');
 const mirrorCtx = mirrorCanvas.getContext('2d');
@@ -62,6 +66,7 @@ const dpadArrows = {
 
 let ws = null;
 let mySlot = 1;
+let currentGameId = 'lab-meltdown';
 let displayMode = 'mirror'; // 'mirror' | 'stream' | 'pad'
 let inputSeq = 0;
 let pingTimer = null;
@@ -115,9 +120,47 @@ function updateSlotUI(slot) {
   btnSlot.className = `pill pill-p${slot}`;
 }
 
+function saveGamePrefs() {
+  try {
+    localStorage.setItem(
+      `touchy_prefs_${currentGameId}`,
+      JSON.stringify({ displayMode, opacityIdx })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function loadGamePrefs(gameId) {
+  currentGameId = gameId || 'default';
+  try {
+    const raw = localStorage.getItem(`touchy_prefs_${currentGameId}`);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (typeof saved.opacityIdx === 'number' && opacityLevels[saved.opacityIdx] !== undefined) {
+      opacityIdx = saved.opacityIdx;
+      document.documentElement.style.setProperty('--ctrl-opacity', String(opacityLevels[opacityIdx]));
+    }
+    if (saved.displayMode && ['mirror', 'stream', 'pad'].includes(saved.displayMode)) {
+      displayMode = saved.displayMode;
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+function applyGameSchema(gameId, schema) {
+  if (gameId) loadGamePrefs(gameId);
+  if (schema?.buttons) {
+    if (schema.buttons.a && labelA) labelA.textContent = schema.buttons.a;
+    if (schema.buttons.b && labelB) labelB.textContent = schema.buttons.b;
+  }
+}
+
 function applyDisplayMode(mode, notifyServer = true) {
   displayMode = mode;
   deckView.dataset.mode = mode;
+  saveGamePrefs();
 
   for (const tab of modeTabs) {
     tab.classList.toggle('active', tab.dataset.mode === mode);
@@ -273,7 +316,7 @@ function updateClassicHud(hud) {
     } else if (me.carrying) {
       hudWeapon.textContent = `HOLDING ${me.carrying.toUpperCase()} [A] THROW`;
     } else {
-      const w = WEAPONS[me.weapon] || WEAPONS.blaster;
+      const w = WEAPONS[me.weapon] || WEAPONS.melee;
       const ammoStr = me.ammo === -1 || me.ammo === null || me.ammo === undefined ? '∞' : me.ammo;
       hudWeapon.textContent = `${w.label} ${ammoStr}`;
     }
@@ -463,6 +506,7 @@ btnOpacity.addEventListener('click', () => {
   opacityIdx = (opacityIdx + 1) % opacityLevels.length;
   const val = opacityLevels[opacityIdx];
   document.documentElement.style.setProperty('--ctrl-opacity', String(val));
+  saveGamePrefs();
   showToast(`Controls Opacity: ${Math.round(val * 100)}%`, 1100);
 });
 
@@ -499,16 +543,17 @@ function disconnectToLobby(message = '') {
   joinStatus.textContent = message;
 }
 
-function connectToRoom(code, name) {
+function connectToRoom(code, name, customRelayUrl = '') {
   const cleanCode = String(code || '').toUpperCase().trim();
   if (cleanCode.length !== 4) {
     joinStatus.textContent = 'Enter a 4-letter Room Code shown on the PC game.';
     return;
   }
 
-  joinStatus.textContent = `Pairing with room ${cleanCode}...`;
   const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${wsProto}//${window.location.host}/ws`);
+  const relayTarget = String(customRelayUrl || relayInput?.value || '').trim() || `${wsProto}//${window.location.host}/ws`;
+  joinStatus.textContent = `Pairing with room ${cleanCode}...`;
+  ws = new WebSocket(relayTarget);
 
   ws.addEventListener('open', () => {
     sendWS({
@@ -546,6 +591,7 @@ function connectToRoom(code, name) {
 
       case 'joined':
         deckRoomEl.textContent = msg.code;
+        if (msg.gameId || msg.schema) applyGameSchema(msg.gameId, msg.schema);
         updateSlotUI(msg.slot);
         lobbyView.classList.add('hidden');
         deckView.classList.remove('hidden');
@@ -557,6 +603,10 @@ function connectToRoom(code, name) {
         pingTimer = setInterval(() => {
           sendWS({ type: 'ping_req', t: Date.now() });
         }, 2500);
+        break;
+
+      case 'game_schema':
+        applyGameSchema(msg.gameId, msg.schema);
         break;
 
       case 'slot_assigned':
@@ -615,14 +665,47 @@ function connectToRoom(code, name) {
   });
 }
 
+// Native Capacitor QR Scanner (Android APK) with friendly Web/iPhone fallback
+btnScanQr?.addEventListener('click', async () => {
+  const capScanner = window.Capacitor?.Plugins?.BarcodeScanner;
+  if (capScanner && typeof capScanner.scan === 'function') {
+    try {
+      const result = await capScanner.scan();
+      const raw = result?.barcodes?.[0]?.rawValue || result?.content || '';
+      if (raw) {
+        const parsed = new URL(raw);
+        const rCode = parsed.searchParams.get('room');
+        const rRelay = parsed.searchParams.get('relay') || '';
+        const rGame = parsed.searchParams.get('game') || '';
+        if (rGame) loadGamePrefs(rGame);
+        if (rRelay && relayInput) relayInput.value = rRelay;
+        if (rCode) {
+          roomInput.value = rCode.toUpperCase();
+          connectToRoom(rCode, nameInput.value, rRelay);
+          return;
+        }
+      }
+      joinStatus.textContent = 'QR code did not contain a Touchy room ticket.';
+    } catch {
+      joinStatus.textContent = 'QR scan cancelled.';
+    }
+  } else {
+    joinStatus.textContent = 'On Web/iPhone, scan the QR with your phone camera app — or type the 4-letter Room Code below!';
+  }
+});
+
 joinForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  connectToRoom(roomInput.value, nameInput.value);
+  connectToRoom(roomInput.value, nameInput.value, relayInput?.value || '');
 });
 
 const params = new URLSearchParams(window.location.search);
 const presetRoom = params.get('room');
+const presetRelay = params.get('relay') || '';
+const presetGame = params.get('game') || '';
+if (presetGame) loadGamePrefs(presetGame);
+if (presetRelay && relayInput) relayInput.value = presetRelay;
 if (presetRoom && /^[A-Za-z0-9]{4}$/.test(presetRoom)) {
   roomInput.value = presetRoom.toUpperCase();
-  connectToRoom(presetRoom, nameInput.value);
+  connectToRoom(presetRoom, nameInput.value, presetRelay);
 }

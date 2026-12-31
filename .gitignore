@@ -58,3 +58,10 @@ Desktop.ini
 *.sublime-workspace
 tmp/
 temp/
+
+# Generated Capacitor build folders (rebuilt automatically by sync-web / GitHub Actions)
+touchy-app/android/
+touchy-app/www/
+
+# Games live in their own independent Git repos (still visible in IDE!)
+games/

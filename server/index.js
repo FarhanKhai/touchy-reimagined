@@ -152,6 +152,7 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
         });
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
           'Cache-Control': 'no-store',
         });
         res.end(body);
@@ -164,6 +165,7 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
         const room = rooms.get(code);
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
           'Cache-Control': 'no-store',
         });
         res.end(
@@ -181,11 +183,21 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
         return;
       }
 
-      // Friendly route aliases
+      // Friendly route aliases (supports /touchy-sdk/ too!)
+      if (pathname === '/touchy-sdk/touchy-host-sdk.js') {
+        const sdkPath = path.resolve(__dirname, '../touchy-sdk/touchy-host-sdk.js');
+        const sdkData = await fs.readFile(sdkPath);
+        res.writeHead(200, {
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-cache',
+        });
+        res.end(sdkData);
+        return;
+      }
+
       let relPath = pathname;
-      if (relPath === '/' || relPath === '/game' || relPath === '/game/') {
-        relPath = '/game/index.html';
-      } else if (relPath === '/controller' || relPath === '/controller/' || relPath === '/pad') {
+      if (relPath === '/' || relPath === '/controller' || relPath === '/controller/' || relPath === '/pad') {
         relPath = '/controller/index.html';
       }
 
@@ -269,11 +281,42 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
               ? msg.preferredCode.toUpperCase()
               : null;
           const code = requested && !rooms.has(requested) ? requested : generateRoomCode(rooms);
-          const room = { code, host: ws, controllers: new Map() };
+          const room = {
+            code,
+            host: ws,
+            gameId: msg.gameId || 'lab-meltdown',
+            gameTitle: msg.gameTitle || 'LAB MELTDOWN',
+            schema: msg.schema || null,
+            controllers: new Map(),
+          };
           rooms.set(code, room);
           meta.role = 'host';
           meta.roomCode = code;
           ws.sendJSON({ type: 'room_created', code });
+          break;
+        }
+
+        case 'game_schema': {
+          if (meta.role !== 'host') return;
+          const room = rooms.get(meta.roomCode);
+          if (!room) return;
+          room.gameId = msg.gameId || room.gameId;
+          room.gameTitle = msg.gameTitle || room.gameTitle;
+          room.schema = msg.schema || room.schema;
+          const payload = {
+            type: 'game_schema',
+            gameId: room.gameId,
+            gameTitle: room.gameTitle,
+            schema: room.schema,
+          };
+          if (msg.controllerId) {
+            const target = room.controllers.get(msg.controllerId);
+            if (target) target.ws.sendJSON(payload);
+          } else {
+            for (const entry of room.controllers.values()) {
+              entry.ws.sendJSON(payload);
+            }
+          }
           break;
         }
 
@@ -303,6 +346,9 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
             code,
             controllerId,
             slot,
+            gameId: room.gameId,
+            gameTitle: room.gameTitle,
+            schema: room.schema,
             controllers: getRoomControllersList(room),
           });
           room.host.sendJSON({
@@ -567,10 +613,11 @@ if (isMain) {
   app.start().then(({ port, phoneHost, wsl }) => {
     const line = (s) => console.log(`║  ${s}`.padEnd(63) + '║');
     console.log('\n╔══════════════════════════════════════════════════════════════╗');
-    line('LAB MELTDOWN — TOUCHY REIMAGINED SERVER');
+    line('TOUCHY REIMAGINED — RELAY & CONTROLLER SERVER');
     console.log('╠══════════════════════════════════════════════════════════════╣');
-    line(`Web Game (PC):     http://localhost:${port}/game/`);
+    line(`Relay WebSocket:   ws://localhost:${port}/ws`);
     line(`Phone Controller:  http://${phoneHost.ip}:${port}/controller/`);
+    line(`Host SDK:          http://localhost:${port}/touchy-sdk/touchy-host-sdk.js`);
     console.log('╚══════════════════════════════════════════════════════════════╝');
     if (wsl && phoneHost.wslNat) {
       console.log(`

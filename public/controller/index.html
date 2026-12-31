@@ -16,12 +16,24 @@
   <main id="lobby-view" class="lobby-view">
     <div class="lobby-card">
       <div class="lobby-badge">TOUCHY REIMAGINED · 1–4P</div>
-      <h1>LAB MELTDOWN PAD</h1>
+      <h1>TOUCHY CONTROLLER</h1>
       <p class="lobby-desc">
-        Pair with <strong>LAB MELTDOWN</strong> on your PC browser. 8-dir D-Pad + <strong>A / B</strong> controls that flip into a <strong>JS Keypad</strong> when hacking terminals!
+        Universal fullscreen phone pad for any <strong>Touchy Reimagined</strong> web game. Scan a game QR code or enter its 4-letter room code.
       </p>
 
+      <button type="button" id="btn-scan-qr" class="btn-connect" style="margin-bottom:12px;background:linear-gradient(135deg,#0284c7,#2563eb);">
+        📷 SCAN GAME QR CODE
+      </button>
+
       <form id="join-form" class="join-form">
+        <label for="relay-input">RELAY SERVER (AUTO-FILLED BY QR)</label>
+        <input
+          id="relay-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Auto (current host)"
+        />
+
         <label for="room-input">4-LETTER ROOM CODE</label>
         <input
           id="room-input"
@@ -133,11 +145,11 @@
         <div class="touchy-ab">
           <button class="ab-btn btn-b" data-action="b" aria-label="B — Jump">
             <span class="sym">B</span>
-            <span class="sub">JUMP</span>
+            <span class="sub" id="label-b">JUMP</span>
           </button>
-          <button class="ab-btn btn-a" data-action="a" aria-label="A — Shoot, Throw, Hack, Revive">
+          <button class="ab-btn btn-a" data-action="a" aria-label="A — Attack, Throw, Hack, Revive">
             <span class="sym">A</span>
-            <span class="sub">SHOOT / ACT</span>
+            <span class="sub" id="label-a">ATTACK / ACT</span>
           </button>
         </div>
       </div>
