@@ -551,7 +551,11 @@ function connectToRoom(code, name, customRelayUrl = '') {
   }
 
   const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const relayTarget = String(customRelayUrl || relayInput?.value || '').trim() || `${wsProto}//${window.location.host}/ws`;
+  const isCapacitorNative = Boolean(window.Capacitor?.isNativePlatform?.());
+  const defaultRelay = isCapacitorNative
+    ? 'wss://touchy-reimagined-relay.touchy-reimagined.workers.dev/ws'
+    : `${wsProto}//${window.location.host}/ws`;
+  const relayTarget = String(customRelayUrl || relayInput?.value || '').trim() || defaultRelay;
   joinStatus.textContent = `Pairing with room ${cleanCode}...`;
   ws = new WebSocket(relayTarget);
 

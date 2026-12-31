@@ -1,0 +1,17 @@
+name = "touchy-reimagined-relay"
+main = "src/worker.js"
+compatibility_date = "2025-04-01"
+
+[assets]
+directory = "../public"
+binding = "ASSETS"
+run_worker_first = ["/ws", "/api/*", "/"]
+
+[[durable_objects.bindings]]
+name = "TOUCHY_HUB"
+class_name = "TouchyRelayHub"
+
+# SQLite-backed Durable Objects are 100% FREE on Cloudflare Workers Free Tier (no credit card!)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TouchyRelayHub"]

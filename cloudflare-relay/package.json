@@ -1,0 +1,12 @@
+{
+  "name": "touchy-cloudflare-relay",
+  "version": "0.2.0",
+  "description": "Forever-free Cloudflare Workers + Durable Objects WebSocket Relay & iPhone Web Controller for Touchy Reimagined",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "login": "npx wrangler login",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy"
+  }
+}
