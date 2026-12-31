@@ -1,16 +1,12 @@
-// Touchy Reimagined Phone Controller Client:
-// - Pairs over WebSocket using a 4-letter Room Code (auto-filled via QR ?room=XXXX)
-// - Full multi-touch PointerEvent D-Pad (smooth thumb sliding!) + PlayStation diamond buttons
-// - 3 Live Display Modes:
-//     1. MIRROR (default) — crisp pixel-art Canvas sync (~30 KB/s, works on plain HTTP LAN!)
-//     2. STREAM — true WebRTC live video stream (canvas.captureStream() from PC host!)
-//     3. PAD — classic Nitrome Touchy controller-only mode + live HP/Weapon/Floor HUD
-// - Haptic feedback & PWA installability
+// Touchy Reimagined Phone Controller Client for LAB MELTDOWN:
+// - Pairs over WebSocket using a 4-letter Room Code (1–4 players)
+// - Classic Nitrome Touchy layout: Smooth 8-dir D-Pad + A (Shoot/Throw/Hack/Revive) + B (Jump)
+// - Dynamic Touchy JS Keypad: auto-flips into tappable JavaScript code tiles when hacking Terminals!
+// - 3 Live Display Modes: MIRROR, STREAM (WebRTC), PAD
 
 import { renderGame } from '../shared/renderer.js';
 import { createEmptyInput, WEAPONS } from '../shared/constants.js';
 
-// Register lightweight PWA service worker when supported
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/controller/sw.js').catch(() => {});
 }
@@ -27,6 +23,17 @@ const mirrorCtx = mirrorCanvas.getContext('2d');
 const rtcVideo = document.getElementById('rtc-video');
 const classicHud = document.getElementById('classic-hud');
 const deckToast = document.getElementById('deck-toast');
+const controlsLayer = document.getElementById('controls-layer');
+
+// Touchy JS Keypad elements
+const jsKeypad = document.getElementById('js-keypad');
+const jkTitle = document.getElementById('jk-title');
+const jkPrompt = document.getElementById('jk-prompt');
+const jkCode = document.getElementById('jk-code');
+const jkFeedback = document.getElementById('jk-feedback');
+const jkTokens = document.getElementById('jk-tokens');
+const jkBack = document.getElementById('jk-back');
+const jkExit = document.getElementById('jk-exit');
 
 const btnSlot = document.getElementById('btn-slot');
 const deckRoomEl = document.getElementById('deck-room');
@@ -36,7 +43,7 @@ const btnDeckFs = document.getElementById('btn-deck-fs');
 const btnDisconnect = document.getElementById('btn-disconnect');
 const modeTabs = Array.from(document.querySelectorAll('.mode-tab'));
 
-const hudFloor = document.getElementById('hud-floor');
+const hudStage = document.getElementById('hud-stage');
 const hudScore = document.getElementById('hud-score');
 const hudHearts = document.getElementById('hud-hearts');
 const hudWeapon = document.getElementById('hud-weapon');
@@ -55,21 +62,19 @@ const dpadArrows = {
 
 let ws = null;
 let mySlot = 1;
-let myRoom = '';
 let displayMode = 'mirror'; // 'mirror' | 'stream' | 'pad'
 let inputSeq = 0;
 let pingTimer = null;
 let rtcPeer = null;
 let rtcFallbackTimer = null;
 let toastTimer = null;
+let activePuzzle = null;
 
 const opacityLevels = [0.78, 0.45, 0.95];
 let opacityIdx = 0;
 
-// Current logical button state
 const inputState = createEmptyInput();
-// Track active pointerIds per action button so multi-touch never conflicts!
-const actionPointers = new Map(); // action -> Set<pointerId>
+const actionPointers = new Map();
 let dpadPointerId = null;
 
 function vibrate(pattern) {
@@ -107,7 +112,7 @@ function pushInput() {
 function updateSlotUI(slot) {
   mySlot = slot;
   btnSlot.textContent = `P${slot}`;
-  btnSlot.className = `pill ${slot === 1 ? 'pill-p1' : 'pill-p2'}`;
+  btnSlot.className = `pill pill-p${slot}`;
 }
 
 function applyDisplayMode(mode, notifyServer = true) {
@@ -133,7 +138,55 @@ function applyDisplayMode(mode, notifyServer = true) {
   }
 }
 
-// ==================== WEBRTC VIDEO STREAM (PS REMOTE PLAY MODE) ====================
+// ==================== DYNAMIC TOUCHY JS KEYPAD ====================
+function renderPuzzleOverlay(puzzle) {
+  activePuzzle = puzzle && puzzle.active ? puzzle : null;
+  if (!activePuzzle) {
+    jsKeypad.classList.add('hidden');
+    controlsLayer.classList.remove('hidden');
+    return;
+  }
+
+  // Release any held pad inputs cleanly when flipping to JS Keypad
+  resetDpad();
+  for (const k of Object.keys(inputState)) inputState[k] = false;
+  pushInput();
+
+  controlsLayer.classList.add('hidden');
+  jsKeypad.classList.remove('hidden');
+
+  jkTitle.textContent = `⚡ ${activePuzzle.title || 'JS TERMINAL'}`;
+  jkPrompt.textContent = `${activePuzzle.prompt}  (Hint: ${activePuzzle.hint})`;
+  jkCode.textContent = activePuzzle.entered.length ? activePuzzle.entered.join('') : '_';
+  jkFeedback.textContent = activePuzzle.feedback || '';
+
+  jkTokens.innerHTML = '';
+  for (const tok of activePuzzle.tokens) {
+    const btn = document.createElement('button');
+    btn.className = 'jk-tok';
+    btn.textContent = tok;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      vibrate(14);
+      sendWS({ type: 'puzzle_token', token: tok });
+    });
+    jkTokens.appendChild(btn);
+  }
+}
+
+jkBack.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  vibrate(10);
+  sendWS({ type: 'puzzle_backspace' });
+});
+
+jkExit.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  vibrate(12);
+  sendWS({ type: 'puzzle_cancel' });
+});
+
+// ==================== WEBRTC VIDEO STREAM ====================
 function startWebRTCStream() {
   stopWebRTCStream();
   if (typeof RTCPeerConnection === 'undefined') {
@@ -145,7 +198,6 @@ function startWebRTCStream() {
   showToast('Starting live WebRTC video stream...');
   sendWS({ type: 'webrtc_request' });
 
-  // Automatic friendly fallback if LAN firewall / HTTP policy blocks WebRTC
   rtcFallbackTimer = setTimeout(() => {
     if (displayMode === 'stream' && (!rtcVideo.srcObject || rtcVideo.readyState < 2)) {
       showToast('Stream timed out — using crisp Mirror Mode');
@@ -206,8 +258,8 @@ async function handleWebRTCOffer(sdp) {
 // ==================== CLASSIC TOUCHY HUD UPDATER ====================
 function updateClassicHud(hud) {
   if (!hud) return;
-  hudFloor.textContent = `FLOOR ${String(hud.floor).padStart(2, '0')}`;
-  hudScore.textContent = `SCORE ${String(hud.score).padStart(6, '0')}`;
+  hudStage.textContent = `STAGE ${String(hud.stage || 1).padStart(2, '0')} · ${hud.stageName || ''}`;
+  hudScore.textContent = `SCORE ${String(hud.score || 0).padStart(6, '0')}`;
 
   const me = (hud.players || []).find((p) => p.slot === mySlot) || hud.players?.[0];
   if (me) {
@@ -216,21 +268,27 @@ function updateClassicHud(hud) {
       heartsHtml += `<span class="heart-pip ${i < me.hp ? 'filled' : ''}"></span>`;
     }
     hudHearts.innerHTML = heartsHtml;
-    const w = WEAPONS[me.weapon] || WEAPONS.blaster;
-    const ammoStr = me.ammo === null || me.ammo === undefined ? '∞' : me.ammo;
-    hudWeapon.textContent = `${w.label} ${ammoStr}`;
+    if (me.downed) {
+      hudWeapon.textContent = 'DOWNED! NEED REVIVE';
+    } else if (me.carrying) {
+      hudWeapon.textContent = `HOLDING ${me.carrying.toUpperCase()} [A] THROW`;
+    } else {
+      const w = WEAPONS[me.weapon] || WEAPONS.blaster;
+      const ammoStr = me.ammo === -1 || me.ammo === null || me.ammo === undefined ? '∞' : me.ammo;
+      hudWeapon.textContent = `${w.label} ${ammoStr}`;
+    }
   }
 
   if (hud.boss) {
     hudBossWrap.classList.remove('hidden');
-    hudBossName.textContent = hud.boss.name;
+    hudBossName.textContent = hud.boss.shielded ? `${hud.boss.name} [SHIELD]` : hud.boss.name;
     hudBossFill.style.width = `${Math.max(0, (hud.boss.hp / hud.boss.maxHp) * 100)}%`;
   } else {
     hudBossWrap.classList.add('hidden');
   }
 }
 
-// ==================== MULTI-TOUCH D-PAD (SMOOTH SLIDING) ====================
+// ==================== MULTI-TOUCH 8-DIR D-PAD ====================
 function updateDpadFromPoint(clientX, clientY) {
   const rect = dpadEl.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
@@ -249,8 +307,8 @@ function updateDpadFromPoint(clientX, clientY) {
 
   const nextLeft = dx < -deadzone;
   const nextRight = dx > deadzone;
-  const nextUp = dy < -deadzone * 1.15;
-  const nextDown = dy > deadzone * 1.15;
+  const nextUp = dy < -deadzone;
+  const nextDown = dy > deadzone;
 
   const changed =
     inputState.left !== nextLeft ||
@@ -310,7 +368,7 @@ dpadEl.addEventListener('lostpointercapture', (e) => {
   if (e.pointerId === dpadPointerId) resetDpad();
 });
 
-// ==================== MULTI-TOUCH PLAYSTATION ACTION BUTTONS ====================
+// ==================== MULTI-TOUCH A / B / START BUTTONS ====================
 function bindActionButtons() {
   const buttons = document.querySelectorAll('[data-action]');
   for (const btn of buttons) {
@@ -348,6 +406,7 @@ function bindActionButtons() {
     btn.addEventListener('lostpointercapture', release);
   }
 }
+
 bindActionButtons();
 
 // Allow keyboard testing when opened in a second desktop browser tab!
@@ -356,13 +415,12 @@ const keyMap = {
   ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'up', KeyW: 'up',
   ArrowDown: 'down', KeyS: 'down',
-  Space: 'jump', KeyZ: 'jump',
-  KeyJ: 'shoot', KeyX: 'shoot',
-  ShiftLeft: 'dash', KeyK: 'dash',
+  KeyJ: 'a', KeyZ: 'a',
+  Space: 'b', KeyK: 'b', KeyX: 'b',
   Enter: 'start',
 };
 window.addEventListener('keydown', (e) => {
-  if (deckView.classList.contains('hidden')) return;
+  if (deckView.classList.contains('hidden') || activePuzzle) return;
   const act = keyMap[e.code];
   if (!act || inputState[act]) return;
   e.preventDefault();
@@ -429,6 +487,7 @@ btnDisconnect.addEventListener('click', () => {
 function disconnectToLobby(message = '') {
   clearInterval(pingTimer);
   stopWebRTCStream();
+  renderPuzzleOverlay(null);
   if (ws) {
     ws.close();
     ws = null;
@@ -486,7 +545,6 @@ function connectToRoom(code, name) {
         break;
 
       case 'joined':
-        myRoom = msg.code;
         deckRoomEl.textContent = msg.code;
         updateSlotUI(msg.slot);
         lobbyView.classList.add('hidden');
@@ -510,9 +568,16 @@ function connectToRoom(code, name) {
         showToast(msg.reason || 'Slot unavailable', 1600);
         break;
 
+      case 'puzzle_state':
+        renderPuzzleOverlay(msg.puzzle);
+        if (msg.puzzle?.active) {
+          vibrate([25, 20, 35]);
+        }
+        break;
+
       case 'state_snapshot':
         if (displayMode === 'mirror') {
-          renderGame(mirrorCtx, msg.state, { compactHud: true });
+          renderGame(mirrorCtx, msg.state, Date.now());
         }
         break;
 
@@ -555,7 +620,6 @@ joinForm.addEventListener('submit', (e) => {
   connectToRoom(roomInput.value, nameInput.value);
 });
 
-// Auto-fill and auto-join when opened by scanning the game's QR code (?room=XXXX)
 const params = new URLSearchParams(window.location.search);
 const presetRoom = params.get('room');
 if (presetRoom && /^[A-Za-z0-9]{4}$/.test(presetRoom)) {

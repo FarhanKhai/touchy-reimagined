@@ -1,14 +1,17 @@
-// Desktop / TV Game Host:
-// - Runs the 60fps Tower Must Die game loop & Canvas renderer
-// - Connects to the Touchy WebSocket server, displays a scannable LAN QR code + 4-letter Room Code
-// - Merges Keyboard + Phone Controller inputs for 1-2 players
-// - Broadcasts compact state snapshots (30fps) for Mirror Mode & streams live canvas video via WebRTC!
+// Desktop / TV Game Host for LAB MELTDOWN:
+// - Runs the 60fps 2.5D Lab Meltdown engine & Canvas renderer
+// - Connects to the Touchy WebSocket server (up to 4 phones!)
+// - Routes Touchy JS Keypad puzzle states & token taps between Engine & Phones
+// - Streams live canvas video via WebRTC (STREAM mode) or 60Hz snapshots (MIRROR mode)
 
 import { renderGame } from '../shared/renderer.js';
 import { drawQRToCanvas } from '../shared/qr.js';
 import { RetroAudio } from '../shared/audio.js';
-import { createEmptyInput } from '../shared/constants.js';
-import { TowerMustDieEngine } from './engine.js';
+import { assets } from '../shared/assets.js';
+import { createEmptyInput, MAX_PLAYERS } from '../shared/constants.js';
+import { LabMeltdownEngine } from './engine.js';
+
+assets.preload();
 
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
@@ -17,46 +20,109 @@ const roomCodeEl = document.getElementById('room-code');
 const urlInputEl = document.getElementById('controller-url');
 const openPadLink = document.getElementById('open-local-pad');
 const wsDot = document.getElementById('ws-dot');
-const slot1El = document.getElementById('slot-1');
-const slot2El = document.getElementById('slot-2');
-const btnCoop = document.getElementById('btn-coop');
+
+const slotEls = {
+  1: document.getElementById('slot-1'),
+  2: document.getElementById('slot-2'),
+  3: document.getElementById('slot-3'),
+  4: document.getElementById('slot-4'),
+};
+
+const stageSelect = document.getElementById('stage-select');
 const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnCopy = document.getElementById('btn-copy');
 
+// Desktop JS Keypad overlay elements (for solo PC testing without a phone)
+const dkOverlay = document.getElementById('desktop-keypad');
+const dkTitle = document.getElementById('dk-title');
+const dkPrompt = document.getElementById('dk-prompt');
+const dkCode = document.getElementById('dk-code');
+const dkFeedback = document.getElementById('dk-feedback');
+const dkTokens = document.getElementById('dk-tokens');
+const dkBackspace = document.getElementById('dk-backspace');
+const dkCancel = document.getElementById('dk-cancel');
+
 const audio = new RetroAudio();
 let ws = null;
 let roomCode = null;
 let serverInfo = null;
-let localCoopEnabled = false;
 
 // Connected phone controllers: Map<controllerId, { slot, name, mode }>
 const controllers = new Map();
-// Latest phone input per player slot
-const phoneInputs = { 1: createEmptyInput(), 2: createEmptyInput() };
+// Latest phone input per player slot (1..4)
+const phoneInputs = {};
+for (let s = 1; s <= MAX_PLAYERS; s++) {
+  phoneInputs[s] = createEmptyInput();
+}
+
 // Active WebRTC peer connections per controllerId
 const rtcPeers = new Map();
 let capturedStream = null;
 
-const engine = new TowerMustDieEngine({
+function renderDesktopKeypad(puzzle) {
+  if (!puzzle || !puzzle.active) {
+    dkOverlay.classList.add('hidden');
+    return;
+  }
+  dkOverlay.classList.remove('hidden');
+  dkTitle.textContent = puzzle.title || 'JS TERMINAL';
+  dkPrompt.textContent = `${puzzle.prompt} (e.g. ${puzzle.hint})`;
+  dkCode.textContent = puzzle.entered.length ? puzzle.entered.join('') : '_';
+  dkFeedback.textContent = puzzle.feedback || '';
+
+  dkTokens.innerHTML = '';
+  for (const tok of puzzle.tokens) {
+    const btn = document.createElement('button');
+    btn.className = 'dk-tok-btn';
+    btn.textContent = tok;
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      engine.handlePuzzleAction(1, 'token', tok);
+    });
+    dkTokens.appendChild(btn);
+  }
+}
+
+dkBackspace.addEventListener('click', () => {
+  audio.unlock();
+  engine.handlePuzzleAction(1, 'backspace');
+});
+
+dkCancel.addEventListener('click', () => {
+  audio.unlock();
+  engine.handlePuzzleAction(1, 'cancel');
+});
+
+const engine = new LabMeltdownEngine({
   onSfx: (sfx) => audio.play(sfx),
+  onMusic: (track) => audio.setMusic(track),
   onHaptic: (slot, pattern) => {
     if (ws && ws.readyState === WebSocket.OPEN && controllers.size > 0) {
       ws.send(JSON.stringify({ type: 'haptic', slot, pattern }));
     }
   },
+  onPuzzleChange: (slot, puzzle) => {
+    if (ws && ws.readyState === WebSocket.OPEN && controllers.size > 0) {
+      ws.send(JSON.stringify({ type: 'puzzle_state', slot, puzzle }));
+    }
+    // Show clickable Desktop JS Keypad when P1 hacks on PC
+    if (slot === 1) {
+      renderDesktopKeypad(puzzle);
+    }
+  },
 });
 
-// Keyboard handling (supports 1P with WASD OR Arrows, and 2P split when local Co-op is toggled ON)
+// Keyboard handling for P1
 const keysDown = new Set();
 
 function isGameKey(code) {
   return [
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    'Space', 'Enter', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
-    'KeyJ', 'KeyK', 'KeyZ', 'KeyX', 'KeyF', 'KeyG',
-    'ShiftLeft', 'ShiftRight', 'KeyP', 'KeyM', 'KeyN',
+    'Space', 'Enter', 'Escape',
+    'KeyW', 'KeyA', 'KeyS', 'KeyD',
+    'KeyJ', 'KeyK', 'KeyZ', 'KeyX', 'KeyP',
   ].includes(code);
 }
 
@@ -65,6 +131,7 @@ window.addEventListener('keydown', (e) => {
   if (isGameKey(e.code)) e.preventDefault();
   keysDown.add(e.code);
   if (e.code === 'KeyP') engine.togglePause();
+  if (e.code === 'Escape') engine.handlePuzzleAction(1, 'cancel');
 });
 
 window.addEventListener('keyup', (e) => {
@@ -77,28 +144,15 @@ window.addEventListener('blur', () => {
 
 window.addEventListener('pointerdown', () => audio.unlock());
 
-function readKeyboardForSlot(slot) {
+function readKeyboardForP1() {
   const inp = createEmptyInput();
-  if (slot === 1) {
-    const shareArrows = !localCoopEnabled;
-    inp.left = keysDown.has('KeyA') || (shareArrows && keysDown.has('ArrowLeft'));
-    inp.right = keysDown.has('KeyD') || (shareArrows && keysDown.has('ArrowRight'));
-    inp.up = keysDown.has('KeyW') || (shareArrows && keysDown.has('ArrowUp'));
-    inp.down = keysDown.has('KeyS') || (shareArrows && keysDown.has('ArrowDown'));
-    inp.jump = keysDown.has('Space') || keysDown.has('KeyW') || (shareArrows && keysDown.has('ArrowUp'));
-    inp.shoot = keysDown.has('KeyJ') || keysDown.has('KeyZ') || keysDown.has('KeyF');
-    inp.dash = keysDown.has('ShiftLeft') || keysDown.has('KeyK') || keysDown.has('KeyX') || keysDown.has('KeyG');
-    inp.start = keysDown.has('Enter');
-  } else if (slot === 2 && localCoopEnabled) {
-    inp.left = keysDown.has('ArrowLeft');
-    inp.right = keysDown.has('ArrowRight');
-    inp.up = keysDown.has('ArrowUp');
-    inp.down = keysDown.has('ArrowDown');
-    inp.jump = keysDown.has('ArrowUp');
-    inp.shoot = keysDown.has('KeyM') || keysDown.has('Numpad1');
-    inp.dash = keysDown.has('KeyN') || keysDown.has('ShiftRight') || keysDown.has('Numpad2');
-    inp.start = false;
-  }
+  inp.left = keysDown.has('KeyA') || keysDown.has('ArrowLeft');
+  inp.right = keysDown.has('KeyD') || keysDown.has('ArrowRight');
+  inp.up = keysDown.has('KeyW') || keysDown.has('ArrowUp');
+  inp.down = keysDown.has('KeyS') || keysDown.has('ArrowDown');
+  inp.a = keysDown.has('KeyJ') || keysDown.has('KeyZ');
+  inp.b = keysDown.has('KeyK') || keysDown.has('KeyX') || keysDown.has('Space');
+  inp.start = keysDown.has('Enter');
   return inp;
 }
 
@@ -108,25 +162,24 @@ function mergeInputs(a, b) {
     right: a.right || b.right,
     up: a.up || b.up,
     down: a.down || b.down,
-    jump: a.jump || b.jump,
-    shoot: a.shoot || b.shoot,
-    dash: a.dash || b.dash,
+    a: a.a || b.a,
+    b: a.b || b.b,
     start: a.start || b.start,
   };
 }
 
-// UI Buttons
-btnCoop.addEventListener('click', () => {
+// Topbar UI Buttons
+stageSelect.addEventListener('change', () => {
   audio.unlock();
-  localCoopEnabled = !localCoopEnabled;
-  btnCoop.textContent = `2P Co-op: ${localCoopEnabled ? 'ON' : 'OFF'}`;
-  syncPlayer2State();
+  const st = Number(stageSelect.value) || 1;
+  engine.startNewGame(st);
+  stageSelect.blur();
 });
 
 btnMute.addEventListener('click', () => {
   audio.setMuted(!audio.muted);
   if (!audio.muted) audio.unlock();
-  btnMute.textContent = `SFX: ${audio.muted ? 'OFF' : 'ON'}`;
+  btnMute.textContent = `Audio: ${audio.muted ? 'OFF' : 'ON'}`;
 });
 
 btnPause.addEventListener('click', () => {
@@ -154,33 +207,34 @@ btnCopy.addEventListener('click', async () => {
   }
 });
 
-function syncPlayer2State() {
-  const hasPhoneP2 = Array.from(controllers.values()).some((c) => c.slot === 2);
-  engine.setPlayerEnabled(2, localCoopEnabled || hasPhoneP2);
+function syncConnectedPlayers() {
+  const activeSlots = new Set(Array.from(controllers.values()).map((c) => c.slot));
+  for (let s = 1; s <= MAX_PLAYERS; s++) {
+    if (!activeSlots.has(s)) {
+      phoneInputs[s] = createEmptyInput();
+    }
+    if (s >= 2) {
+      engine.setPlayerEnabled(s, activeSlots.has(s));
+    }
+  }
   renderSlotBadges();
 }
 
 function renderSlotBadges() {
-  const p1Pad = Array.from(controllers.values()).find((c) => c.slot === 1);
-  const p2Pad = Array.from(controllers.values()).find((c) => c.slot === 2);
-
-  if (p1Pad) {
-    slot1El.className = 'slot-card connected';
-    slot1El.querySelector('.slot-info').innerHTML = `<strong>${escapeHtml(p1Pad.name)}</strong><small>Mode: ${p1Pad.mode.toUpperCase()} + Keyboard</small>`;
-  } else {
-    slot1El.className = 'slot-card empty';
-    slot1El.querySelector('.slot-info').innerHTML = `<strong>Keyboard Ready</strong><small>Pair Phone #1 to control P1</small>`;
-  }
-
-  if (p2Pad) {
-    slot2El.className = 'slot-card connected';
-    slot2El.querySelector('.slot-info').innerHTML = `<strong>${escapeHtml(p2Pad.name)}</strong><small>Mode: ${p2Pad.mode.toUpperCase()}</small>`;
-  } else if (localCoopEnabled) {
-    slot2El.className = 'slot-card connected';
-    slot2El.querySelector('.slot-info').innerHTML = `<strong>Local Keyboard P2</strong><small>Arrows + M Shoot + N Dash</small>`;
-  } else {
-    slot2El.className = 'slot-card empty';
-    slot2El.querySelector('.slot-info').innerHTML = `<strong>Open Co-op Slot</strong><small>Pair Phone #2 or toggle 2P Co-op</small>`;
+  for (let s = 1; s <= MAX_PLAYERS; s++) {
+    const el = slotEls[s];
+    if (!el) continue;
+    const pad = Array.from(controllers.values()).find((c) => c.slot === s);
+    if (pad) {
+      el.className = 'slot-card connected';
+      el.querySelector('.slot-info').innerHTML = `<strong>${escapeHtml(pad.name)}</strong><small>Mode: ${pad.mode.toUpperCase()}${s === 1 ? ' + Keyboard' : ''}</small>`;
+    } else if (s === 1) {
+      el.className = 'slot-card empty';
+      el.querySelector('.slot-info').innerHTML = `<strong>Keyboard Ready</strong><small>Pair Phone #1 to control P1</small>`;
+    } else {
+      el.className = 'slot-card empty';
+      el.querySelector('.slot-info').innerHTML = `<strong>Open Co-op Slot</strong><small>Pair Phone #${s} to join!</small>`;
+    }
   }
 }
 
@@ -188,7 +242,6 @@ function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-// Fetch LAN info so the QR code points to the real Wi-Fi IP reachable by phones!
 async function loadServerInfo() {
   try {
     const res = await fetch('/api/info');
@@ -227,7 +280,7 @@ function updatePairingUI() {
   }
 }
 
-// WebRTC canvas.captureStream() — True PS Remote Play video feed for controllers in STREAM mode
+// WebRTC canvas.captureStream() — True PS Remote Play video feed for STREAM mode
 async function startWebRTCForController(controllerId) {
   stopWebRTCForController(controllerId);
   if (typeof RTCPeerConnection === 'undefined' || typeof canvas.captureStream !== 'function') {
@@ -317,17 +370,26 @@ function connectWebSocket() {
         if (msg.type === 'controller_disconnected') {
           stopWebRTCForController(msg.controllerId);
         }
-        const activeSlots = new Set(Array.from(controllers.values()).map((c) => c.slot));
-        if (!activeSlots.has(1)) phoneInputs[1] = createEmptyInput();
-        if (!activeSlots.has(2)) phoneInputs[2] = createEmptyInput();
-        syncPlayer2State();
+        syncConnectedPlayers();
         break;
       }
 
       case 'input':
-        if (msg.slot === 1 || msg.slot === 2) {
+        if (msg.slot >= 1 && msg.slot <= MAX_PLAYERS) {
           phoneInputs[msg.slot] = { ...createEmptyInput(), ...msg.state };
         }
+        break;
+
+      case 'puzzle_token':
+        engine.handlePuzzleAction(msg.slot, 'token', msg.token);
+        break;
+
+      case 'puzzle_backspace':
+        engine.handlePuzzleAction(msg.slot, 'backspace');
+        break;
+
+      case 'puzzle_cancel':
+        engine.handlePuzzleAction(msg.slot, 'cancel');
         break;
 
       case 'webrtc_request':
@@ -360,7 +422,7 @@ function connectWebSocket() {
   });
 }
 
-// Main 60fps simulation & render loop + 60fps lightweight state sync broadcast
+// Main 60fps simulation & render loop + 60Hz state sync broadcast
 let lastFrameTime = performance.now();
 let syncAccumulator = 0;
 
@@ -368,16 +430,20 @@ function gameLoop(now) {
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
 
-  // Combine Keyboard + Phone Controller inputs seamlessly
-  engine.setInput(1, mergeInputs(readKeyboardForSlot(1), phoneInputs[1]));
-  engine.setInput(2, mergeInputs(readKeyboardForSlot(2), phoneInputs[2]));
+  // Combine Keyboard + Phone Controller inputs for P1..P4
+  engine.setInput(1, mergeInputs(readKeyboardForP1(), phoneInputs[1]));
+  for (let s = 2; s <= MAX_PLAYERS; s++) {
+    engine.setInput(s, phoneInputs[s]);
+  }
 
   engine.step(dt);
   const snapshot = engine.getSnapshot();
-  renderGame(ctx, snapshot, { compactHud: false });
+  renderGame(ctx, snapshot, now);
 
-  // Stream lightweight state snapshots at 60Hz when at least 1 phone is connected
-  // (1/62 avoids frame skips on 60Hz displays; bufferedAmount guard prevents Wi-Fi lag buildup)
+  if (stageSelect.value !== String(snapshot.stage)) {
+    stageSelect.value = String(snapshot.stage);
+  }
+
   syncAccumulator += dt;
   if (syncAccumulator >= 1 / 62) {
     syncAccumulator = 0;

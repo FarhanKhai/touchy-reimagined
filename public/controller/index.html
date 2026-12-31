@@ -8,17 +8,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/controller/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/controller/icon.svg" />
-  <title>Touchy Pad — Controller &amp; Live Screen</title>
+  <title>Touchy Pad — LAB MELTDOWN Controller</title>
   <link rel="stylesheet" href="/controller/styles.css" />
 </head>
 <body>
   <!-- PAIRING LOBBY -->
   <main id="lobby-view" class="lobby-view">
     <div class="lobby-card">
-      <div class="lobby-badge">TOUCHY REIMAGINED</div>
-      <h1>PHONE CONTROLLER</h1>
+      <div class="lobby-badge">TOUCHY REIMAGINED · 1–4P</div>
+      <h1>LAB MELTDOWN PAD</h1>
       <p class="lobby-desc">
-        Pair with <strong>Tower Must Die</strong> on your PC browser. Play with a live PS-emulator-style screen or classic Touchy gamepad.
+        Pair with <strong>LAB MELTDOWN</strong> on your PC browser. 8-dir D-Pad + <strong>A / B</strong> controls that flip into a <strong>JS Keypad</strong> when hacking terminals!
       </p>
 
       <form id="join-form" class="join-form">
@@ -33,7 +33,7 @@
           required
         />
 
-        <label for="name-input">CONTROLLER NAME</label>
+        <label for="name-input">PLAYER / DEVICE NAME</label>
         <input
           id="name-input"
           type="text"
@@ -53,7 +53,7 @@
     </div>
   </main>
 
-  <!-- LIVE PS-EMULATOR CONTROLLER DECK -->
+  <!-- LIVE TOUCHY CONTROLLER DECK -->
   <section id="deck-view" class="deck-view hidden" data-mode="mirror">
     <!-- Background Viewport: Mirror Canvas, WebRTC Video, or Classic Touchy Dashboard -->
     <div class="screen-stage">
@@ -63,7 +63,7 @@
       <!-- Classic Touchy Pad HUD (shown in PAD mode) -->
       <div id="classic-hud" class="classic-hud hidden">
         <div class="classic-banner">
-          <span id="hud-floor">FLOOR 01</span>
+          <span id="hud-stage">STAGE 01</span>
           <span id="hud-score">SCORE 000000</span>
         </div>
         <div class="classic-stats">
@@ -72,22 +72,22 @@
             <div id="hud-hearts" class="hearts-row"></div>
           </div>
           <div class="stat-box">
-            <span class="stat-label">WEAPON</span>
-            <strong id="hud-weapon">BLASTER ∞</strong>
+            <span class="stat-label">WEAPON / STATUS</span>
+            <strong id="hud-weapon">PULSE BLASTER ∞</strong>
           </div>
         </div>
         <div id="hud-boss-wrap" class="boss-wrap hidden">
           <span id="hud-boss-name">BOSS</span>
           <div class="boss-bar"><div id="hud-boss-fill"></div></div>
         </div>
-        <p class="classic-hint">TOUCHY CLASSIC MODE · ZERO VIDEO LOAD · LOOK AT TV/PC</p>
+        <p class="classic-hint">TOUCHY CLASSIC MODE · 8-DIR + A/B · LOOK AT TV/PC</p>
       </div>
     </div>
 
     <!-- Top Translucent Control Bar -->
     <header class="deck-bar">
       <div class="bar-group">
-        <button id="btn-slot" class="pill pill-p1" title="Switch Player 1 / Player 2">P1</button>
+        <button id="btn-slot" class="pill pill-p1" title="Switch Player Slot (P1-P4)">P1</button>
         <span id="deck-room" class="pill pill-dark">----</span>
         <span id="deck-ping" class="pill pill-dark">--ms</span>
       </div>
@@ -105,14 +105,14 @@
       </div>
     </header>
 
-    <!-- Status Toast (e.g., WebRTC connecting / fallback) -->
+    <!-- Status Toast -->
     <div id="deck-toast" class="deck-toast hidden"></div>
 
-    <!-- Translucent PS-Emulator-Style Touch Controls Layer -->
+    <!-- Translucent Classic Nitrome Touchy Controls (8-Dir D-Pad + A & B) -->
     <div id="controls-layer" class="controls-layer">
-      <!-- Left: Multi-Touch Smooth Sliding D-Pad -->
+      <!-- Left: Multi-Touch Smooth Sliding 8-Dir D-Pad -->
       <div class="zone-left">
-        <div id="dpad" class="dpad" aria-label="Directional Pad">
+        <div id="dpad" class="dpad" aria-label="8-Direction Pad">
           <div class="dpad-cross-v"></div>
           <div class="dpad-cross-h"></div>
           <div class="dpad-arrow up" data-dir="up">▲</div>
@@ -128,26 +128,35 @@
         <button class="mini-btn" data-action="start">START / PAUSE</button>
       </div>
 
-      <!-- Right: PlayStation-inspired Diamond Action Buttons -->
+      <!-- Right: Classic Two-Button Touchy Layout (A = Shoot/Throw/Hack, B = Jump) -->
       <div class="zone-right">
-        <div class="ps-diamond">
-          <button class="ps-btn btn-tri" data-action="start" aria-label="Start or Pause">
-            <span class="sym">△</span>
-            <span class="sub">PAUSE</span>
-          </button>
-          <button class="ps-btn btn-sqr" data-action="shoot" aria-label="Shoot">
-            <span class="sym">□</span>
-            <span class="sub">SHOOT</span>
-          </button>
-          <button class="ps-btn btn-cir" data-action="dash" aria-label="Dash">
-            <span class="sym">○</span>
-            <span class="sub">DASH</span>
-          </button>
-          <button class="ps-btn btn-crs" data-action="jump" aria-label="Jump">
-            <span class="sym">✕</span>
+        <div class="touchy-ab">
+          <button class="ab-btn btn-b" data-action="b" aria-label="B — Jump">
+            <span class="sym">B</span>
             <span class="sub">JUMP</span>
           </button>
+          <button class="ab-btn btn-a" data-action="a" aria-label="A — Shoot, Throw, Hack, Revive">
+            <span class="sym">A</span>
+            <span class="sub">SHOOT / ACT</span>
+          </button>
         </div>
+      </div>
+    </div>
+
+    <!-- DYNAMIC TOUCHY JS KEYPAD (auto-activates when hacking a JS Terminal!) -->
+    <div id="js-keypad" class="js-keypad hidden">
+      <div class="jk-card">
+        <div class="jk-head">
+          <span id="jk-title" class="jk-title">⚡ JS TERMINAL</span>
+          <button id="jk-exit" class="pill pill-danger">EXIT HACK</button>
+        </div>
+        <p id="jk-prompt" class="jk-prompt">Tap the JavaScript tokens in order:</p>
+        <div class="jk-display">
+          <code id="jk-code">_</code>
+          <button id="jk-back" class="jk-back-btn" aria-label="Undo">⌫</button>
+        </div>
+        <div id="jk-feedback" class="jk-feedback"></div>
+        <div id="jk-tokens" class="jk-tokens"></div>
       </div>
     </div>
   </section>

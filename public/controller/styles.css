@@ -547,3 +547,175 @@ body {
 .deck-view[data-mode="pad"] .controls-layer {
   opacity: 0.96;
 }
+
+/* ==================== 4P PILLS, CLASSIC A/B BUTTONS & TOUCHY JS KEYPAD ==================== */
+.pill-p3 {
+  background: rgba(21, 128, 61, 0.85);
+  border-color: #4ade80;
+}
+
+.pill-p4 {
+  background: rgba(180, 83, 9, 0.85);
+  border-color: #fbbf24;
+}
+
+.touchy-ab {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+}
+
+.ab-btn {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  transition: transform 0.06s ease, filter 0.06s ease;
+}
+
+.ab-btn .sym {
+  font-size: 1.75rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.ab-btn .sub {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  margin-top: 3px;
+  opacity: 0.92;
+}
+
+.ab-btn.btn-a {
+  background: radial-gradient(circle at 35% 30%, #38bdf8, #0369a1);
+  border-color: #7dd3fc;
+  margin-bottom: 18px;
+}
+
+.ab-btn.btn-b {
+  background: radial-gradient(circle at 35% 30%, #fb7185, #be123c);
+  border-color: #fda4af;
+}
+
+.ab-btn.pressed {
+  transform: scale(0.92);
+  filter: brightness(1.25);
+}
+
+/* Dynamic Touchy JS Keypad Overlay */
+.js-keypad {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 46px 14px 14px;
+  background: rgba(2, 6, 23, 0.86);
+  backdrop-filter: blur(8px);
+}
+
+.js-keypad.hidden {
+  display: none;
+}
+
+.jk-card {
+  width: min(520px, 100%);
+  background: #0f172a;
+  border: 2px solid #38bdf8;
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.jk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.jk-title {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #38bdf8;
+}
+
+.jk-prompt {
+  margin: 0 0 8px;
+  font-size: 0.76rem;
+  color: #cbd5e1;
+}
+
+.jk-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #020617;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+
+.jk-display code {
+  color: #4ade80;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.jk-back-btn {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.jk-feedback {
+  min-height: 16px;
+  font-size: 0.74rem;
+  color: #fb7185;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.jk-tokens {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.jk-tok {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 2px solid #475569;
+  border-radius: 10px;
+  padding: 12px 6px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.jk-tok:active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  transform: scale(0.96);
+}

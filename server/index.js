@@ -20,7 +20,12 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
 };
+
+const MAX_PLAYERS = 4;
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -168,7 +173,7 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
                   exists: true,
                   code: room.code,
                   playersConnected: room.controllers.size,
-                  maxPlayers: 2,
+                  maxPlayers: MAX_PLAYERS,
                 }
               : { exists: false, code }
           )
@@ -226,11 +231,13 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
 
   function findOpenSlot(room, preferredSlot) {
     const used = new Set(Array.from(room.controllers.values()).map((c) => c.slot));
-    if (preferredSlot && (preferredSlot === 1 || preferredSlot === 2) && !used.has(preferredSlot)) {
-      return preferredSlot;
+    const pref = Number(preferredSlot);
+    if (pref >= 1 && pref <= MAX_PLAYERS && !used.has(pref)) {
+      return pref;
     }
-    if (!used.has(1)) return 1;
-    if (!used.has(2)) return 2;
+    for (let s = 1; s <= MAX_PLAYERS; s++) {
+      if (!used.has(s)) return s;
+    }
     return null;
   }
 
@@ -279,7 +286,7 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
           }
           const slot = findOpenSlot(room, msg.preferredSlot);
           if (!slot) {
-            ws.sendJSON({ type: 'join_error', reason: 'Room is full (2/2 controllers already paired).' });
+            ws.sendJSON({ type: 'join_error', reason: `Room is full (${MAX_PLAYERS}/${MAX_PLAYERS} controllers already paired).` });
             return;
           }
           const controllerId = `pad-${nextControllerSeq++}`;
@@ -315,10 +322,17 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
           if (!room) return;
           const entry = room.controllers.get(meta.controllerId);
           if (!entry) return;
-          const targetSlot = entry.slot === 1 ? 2 : 1;
-          const taken = Array.from(room.controllers.values()).some((c) => c.slot === targetSlot);
-          if (taken) {
-            ws.sendJSON({ type: 'slot_rejected', slot: entry.slot, reason: `Player ${targetSlot} is already claimed.` });
+          const used = new Set(Array.from(room.controllers.values()).map((c) => c.slot));
+          let targetSlot = null;
+          for (let offset = 1; offset < MAX_PLAYERS; offset++) {
+            const candidate = ((entry.slot - 1 + offset) % MAX_PLAYERS) + 1;
+            if (!used.has(candidate)) {
+              targetSlot = candidate;
+              break;
+            }
+          }
+          if (!targetSlot) {
+            ws.sendJSON({ type: 'slot_rejected', slot: entry.slot, reason: 'All other player slots are claimed.' });
             return;
           }
           entry.slot = targetSlot;
@@ -366,6 +380,39 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
           break;
         }
 
+        case 'puzzle_token':
+        case 'puzzle_backspace':
+        case 'puzzle_cancel': {
+          if (meta.role !== 'controller') return;
+          const room = rooms.get(meta.roomCode);
+          if (!room) return;
+          const entry = room.controllers.get(meta.controllerId);
+          if (!entry) return;
+          room.host.sendJSON({
+            type: msg.type,
+            controllerId: meta.controllerId,
+            slot: entry.slot,
+            token: msg.token,
+          });
+          break;
+        }
+
+        case 'puzzle_state': {
+          if (meta.role !== 'host') return;
+          const room = rooms.get(meta.roomCode);
+          if (!room) return;
+          for (const entry of room.controllers.values()) {
+            if (!msg.slot || entry.slot === msg.slot) {
+              entry.ws.sendJSON({
+                type: 'puzzle_state',
+                slot: entry.slot,
+                puzzle: msg.puzzle || null,
+              });
+            }
+          }
+          break;
+        }
+
         case 'state_snapshot': {
           if (meta.role !== 'host') return;
           const room = rooms.get(meta.roomCode);
@@ -380,19 +427,29 @@ export function createTouchyServer({ port = Number(process.env.PORT) || 3000, ho
               entry.ws.sendJSON({
                 type: 'hud_update',
                 hud: {
-                  floor: msg.state.floor,
+                  stage: msg.state.stage,
+                  stageName: msg.state.stageName,
                   score: msg.state.score,
                   phase: msg.state.phase,
                   enemiesLeft: msg.state.enemiesLeft,
-                  boss: msg.state.boss ? { name: msg.state.boss.name, hp: msg.state.boss.hp, maxHp: msg.state.boss.maxHp } : null,
+                  boss: msg.state.boss
+                    ? {
+                        name: msg.state.boss.name,
+                        hp: msg.state.boss.hp,
+                        maxHp: msg.state.boss.maxHp,
+                        shielded: Boolean(msg.state.boss.shielded),
+                      }
+                    : null,
                   players: msg.state.players.map((p) => ({
                     slot: p.slot,
                     hp: p.hp,
                     maxHp: p.maxHp,
                     alive: p.alive,
+                    downed: Boolean(p.downed),
                     weapon: p.weapon,
                     ammo: p.ammo,
-                    dashReady: p.dashCd <= 0,
+                    carrying: p.carrying || null,
+                    hacking: Boolean(p.hacking),
                   })),
                 },
               });
@@ -510,7 +567,7 @@ if (isMain) {
   app.start().then(({ port, phoneHost, wsl }) => {
     const line = (s) => console.log(`║  ${s}`.padEnd(63) + '║');
     console.log('\n╔══════════════════════════════════════════════════════════════╗');
-    line('TOWER MUST DIE — TOUCHY REIMAGINED SERVER');
+    line('LAB MELTDOWN — TOUCHY REIMAGINED SERVER');
     console.log('╠══════════════════════════════════════════════════════════════╣');
     line(`Web Game (PC):     http://localhost:${port}/game/`);
     line(`Phone Controller:  http://${phoneHost.ip}:${port}/controller/`);

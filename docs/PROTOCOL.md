@@ -9,7 +9,7 @@ That means you can test immediately with the built-in mobile web / PWA controlle
 ## 1. Discovery Endpoints (HTTP)
 
 - `GET /api/info` — Returns server port and LAN IPv4 addresses so the host can generate a scannable QR code.
-- `GET /api/room/:code` — Checks if a 4-letter room exists and how many players (`0..2`) are connected.
+- `GET /api/room/:code` — Checks if a 4-letter room exists and how many players (`0..4`) are connected.
 
 ---
 
@@ -47,25 +47,32 @@ All control messages are UTF-8 JSON objects with a `type` field.
     "right": true,
     "up": false,
     "down": false,
-    "jump": true,
-    "shoot": true,
-    "dash": false,
+    "a": true,
+    "b": false,
     "start": false
   }
 }
 ```
+(`a` = Shoot / Pick Up & Throw / Interact / Revive, `b` = Jump)
 
-3. **Switch Display Mode**
+3. **Touchy JS Keypad Actions** *(when a player is hacking a JS Terminal)*
+```json
+{ "type": "puzzle_token", "token": ".disable()" }
+{ "type": "puzzle_backspace" }
+{ "type": "puzzle_cancel" }
+```
+
+4. **Switch Display Mode**
 ```json
 { "type": "controller_mode", "mode": "stream" }
 ```
 
-4. **Switch Player Slot (P1 ↔ P2)**
+5. **Switch Player Slot (P1 → P2 → P3 → P4)**
 ```json
 { "type": "controller_switch_slot" }
 ```
 
-5. **Ping (Latency Check)**
+6. **Ping (Latency Check)**
 ```json
 { "type": "ping_req", "t": 1735221600000 }
 ```
@@ -74,8 +81,9 @@ All control messages are UTF-8 JSON objects with a `type` field.
 
 - `joined`: `{ "type": "joined", "code": "ABCD", "controllerId": "pad-1", "slot": 1, "controllers": [...] }`
 - `join_error`: `{ "type": "join_error", "reason": "..." }`
-- `state_snapshot` *(sent at ~30Hz when `mode === "mirror"`)*: full lightweight arena snapshot (`floor`, `score`, `platforms`, `players`, `enemies`, `crates`, `bullets`, `particles`, `floaters`).
-- `hud_update` *(sent when `mode === "pad"` or `"stream"`)*: compact `{ floor, score, phase, enemiesLeft, boss, players[] }` for Touchy HUD overlays.
+- `puzzle_state`: `{ "type": "puzzle_state", "slot": 1, "puzzle": { "active": true, "title": "...", "prompt": "...", "tokens": [...], "entered": [...], "expectedLength": 3, "feedback": null } }` — flips that player's phone into/out of the Touchy JS Keypad!
+- `state_snapshot` *(sent at ~30Hz when `mode === "mirror"`)*: full lightweight 2.5D arena snapshot (`stage`, `stageName`, `score`, `players`, `enemies`, `throwables`, `terminals`, `crates`, `bullets`, `shockwaves`, `particles`, `floaters`).
+- `hud_update` *(sent when `mode === "pad"` or `"stream"`)*: compact `{ stage, stageName, score, phase, enemiesLeft, boss, players[] }` for Touchy HUD overlays.
 - `haptic`: `{ "type": "haptic", "pattern": [45, 25, 45] }` — millisecond vibration pattern for native haptics / `navigator.vibrate`.
 - `host_disconnected`: `{ "type": "host_disconnected" }`
 
